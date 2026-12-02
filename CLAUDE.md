@@ -21,6 +21,12 @@ Use `log(level, event, fields)` from `src/lib/server/log.ts`. Events are dotted 
 - **Admin credentials are env-only** (`ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`). The repo is public: no defaults, no sample values in docs or tests, never log what was typed. Missing config means `/admin` 404s.
 - **Never link to `/admin`** and do not list it in `robots.txt`. `public/sw.js` bypasses `/admin` so the dashboard is never served from cache.
 
+## Security hardening
+
+- `next.config.mjs` sends baseline security headers on the web build and sets `images.unoptimized: true` because the app never uses `next/image`; that turns the `/_next/image` endpoint off. Do not re-enable the optimizer or add `remotePatterns` without reading `docs/SECURITY_AUDIT.md`: Next 14 has open advisories in it.
+- `/api/notams` never returns backend error text to clients; the detail goes to the `api.notams.error` log line only. `tests/server/notams-route-errors.test.ts` pins that.
+- `docs/SECURITY_AUDIT.md` lists the open items (the Next.js upgrade, a CSP). Read it before touching auth, headers or dependencies.
+
 ## Rate limiting
 
 `/api/notams` is behind `@upstash/ratelimit` (30 req/min per IP). Helper in `src/lib/server/rate-limit.ts`. Fail-open on backend unavailability — NOTAMs are more valuable than strict enforcement.

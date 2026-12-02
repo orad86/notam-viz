@@ -1,0 +1,38 @@
+name: NOTAM data issue
+description: A NOTAM is missing, drawn in the wrong place, or decoded incorrectly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        NOTAM Visualizer is not a certified product and must not be used for flight planning. The official source is https://aeroinfo.iaa.gov.il/Notams.
+  - type: input
+    id: id
+    attributes:
+      label: NOTAM number
+      placeholder: A0907/26
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is wrong?
+      options:
+        - Missing from the map or list
+        - Drawn in the wrong place
+        - Wrong category, time or altitude
+        - Decoded text is wrong
+    validations:
+      required: true
+  - type: textarea
+    id: raw
+    attributes:
+      label: The raw NOTAM text from the IAA site
+      description: Paste the ICAO block (Q, A, B, C and E lines). This is public data.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What it should show

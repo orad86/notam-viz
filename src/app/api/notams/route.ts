@@ -99,7 +99,9 @@ export async function GET(req: NextRequest) {
         fetchedAt: new Date().toISOString(),
         source: IAA_LIST_URL,
         count: 0,
-        errors: [message],
+        // The detail is in the log line above; do not hand backend error text
+        // (Redis host, driver messages) to anonymous clients.
+        errors: ['Could not read the NOTAM snapshot. Try again shortly.'],
       } as NotamApiResponse,
       { status: 500, headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' } },
     );
