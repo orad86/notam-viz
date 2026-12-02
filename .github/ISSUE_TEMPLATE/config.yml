@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/orad86/notam-viz/security/policy
+    about: Report it privately, not as a public issue.
+  - name: A NOTAM looks wrong
+    url: https://github.com/orad86/notam-viz/issues/new?template=data_issue.yml
+    about: A NOTAM is missing, mislocated or mis-decoded.
