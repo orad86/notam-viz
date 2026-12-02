@@ -15,6 +15,7 @@ npm run test tests/notam/qcodes.test.ts   # run a single file
 ## Conventions
 
 - **Library tests only for now.** No jsdom, no React Testing Library. Anything that imports `'use client'` components stays out until a browser harness is set up.
+- **One exception: the capture bookmarklet.** [tests/server/capture-bookmarklet.browser.test.ts](../tests/server/capture-bookmarklet.browser.test.ts) runs `scripts/capture-bookmarklet.js` in headless Chromium (Playwright) against a local mock of the aeroinfo Notams page built from `tests/fixtures/iaa/aeroinfo-copy.txt`, because it depends on `innerText`, which jsdom lacks. CI installs no browser, so the suite skips there (`describe.skipIf`). Run it locally before changing the bookmarklet. It never touches the live site.
 - **Fixtures over mocks.** Real HTML or ICAO blocks from a past scrape live in [tests/fixtures/](../tests/fixtures/); unit tests read them directly. This catches real-world edge cases that hand-written strings miss.
 - **Pin the bugs you fix.** Every correctness fix has a failing-before / passing-after test (e.g. the Q-code substring(0,2) regression in [tests/notam/qcodes.test.ts](../tests/notam/qcodes.test.ts), the `formatUtcDate` Invalid-Date fix in [tests/notam/format.test.ts](../tests/notam/format.test.ts)). Keep the invariant.
 - **Dedup keys in extractors.** The coord-parser dedups by rounded `lat.toFixed(6),lon.toFixed(6)`. If you add a new pattern that could overlap with existing ones, test the collision case.
