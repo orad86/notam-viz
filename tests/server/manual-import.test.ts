@@ -2,7 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { extractManualBlocks, validateManualExtract } from '@/lib/server/manual-import';
+import { execFileSync } from 'node:child_process';
+import {
+  extractManualBlocks,
+  pickLatestCapture,
+  validateManualExtract,
+} from '@/lib/server/manual-import';
 import { buildPayload } from '@/lib/server/publish';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -78,5 +83,35 @@ describe('validateManualExtract', () => {
 
   it('refuses a copy with no blocks at all', () => {
     expect(validateManualExtract(extractManualBlocks('nothing here'))).toHaveLength(1);
+  });
+});
+
+describe('pickLatestCapture', () => {
+  it('picks the newest capture, including browser " (1)" duplicates', () => {
+    expect(
+      pickLatestCapture([
+        { name: 'iaa-notams-20261201-0900.txt', mtimeMs: 100 },
+        { name: 'iaa-notams-20261202-0900 (1).txt', mtimeMs: 300 },
+        { name: 'iaa-notams-20261202-0800.txt', mtimeMs: 200 },
+        { name: 'unrelated.txt', mtimeMs: 999 },
+      ]),
+    ).toBe('iaa-notams-20261202-0900 (1).txt');
+  });
+
+  it('returns null when there is no capture', () => {
+    expect(pickLatestCapture([{ name: 'notams.txt', mtimeMs: 1 }])).toBeNull();
+    expect(pickLatestCapture([])).toBeNull();
+  });
+});
+
+describe('capture bookmarklet', () => {
+  it('prints a javascript: URL that still parses after comment stripping', () => {
+    const url = execFileSync('node', [join(__dirname, '../../scripts/print-bookmarklet.mjs')], {
+      encoding: 'utf8',
+    }).trim();
+    expect(url.startsWith('javascript:')).toBe(true);
+    const code = decodeURIComponent(url.slice('javascript:'.length));
+    expect(code).not.toMatch(/^\s*\/\//m);
+    expect(() => new Function(code)).not.toThrow();
   });
 });

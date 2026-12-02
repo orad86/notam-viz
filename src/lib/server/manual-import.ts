@@ -81,3 +81,17 @@ export function validateManualExtract(x: ManualExtract): string[] {
   }
   return problems;
 }
+
+// Files the capture bookmarklet downloads. Browsers append " (1)" to a
+// repeated name, so match loosely on the prefix.
+const CAPTURE_FILE = /^iaa-notams-.*\.txt$/;
+
+export function isCaptureFile(name: string): boolean {
+  return CAPTURE_FILE.test(name);
+}
+
+export function pickLatestCapture(files: { name: string; mtimeMs: number }[]): string | null {
+  const captures = files.filter((f) => isCaptureFile(f.name));
+  if (captures.length === 0) return null;
+  return captures.reduce((a, b) => (b.mtimeMs > a.mtimeMs ? b : a)).name;
+}
