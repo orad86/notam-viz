@@ -41,7 +41,7 @@ Keep each pull request to one concern. Update the docs a change touches, and bum
 
 ## Rules that matter here
 
-The full list is in [CLAUDE.md](CLAUDE.md), which is written for AI agents but applies equally to people. The ones most often hit:
+These are easy to break and each has a reason behind it:
 
 - **Parsers are the highest-risk code.** Any change to `src/lib/notam/parser.ts`, `coord-parser.ts` or `qcodes.ts` needs a fixture-backed test in the matching `*.test.ts` first.
 - **Map changes: test against `next build && next start`**, not `next dev`. Dev mode's double-invoked effects hide Leaflet layer bugs.
@@ -49,7 +49,14 @@ The full list is in [CLAUDE.md](CLAUDE.md), which is written for AI agents but a
 - **Strict TypeScript and ESLint.** `any` needs a comment explaining why.
 - **No new dependencies without a specific reason.** The runtime UI dependencies are `lucide-react`, `clsx` and `tailwind-merge`.
 - **Anonymous stats only.** Never store an IP, user agent or per-launch record.
-- **No secrets in the repository,** not even sample values for the `/admin` credentials.
+- **No secrets in the repository,** not even sample values for the `/admin` credentials. `/admin` is never linked from the UI or listed in `robots.txt`.
+- **One source for URLs, KV keys and cache windows:** `src/lib/server/config.ts`. Do not inline them elsewhere.
+- **Log with `log(level, event, fields)`** from `src/lib/server/log.ts`, using dotted event names such as `api.notams.served`.
+- **Map internals.** Every NOTAM path is `interactive: false` and clicks are resolved in `hit-test.ts`. `pane`, `interactive` and `className` are top-level props on the react-leaflet component, never inside `pathOptions`. Focus and selection state is a class on the `notams` pane, not a style prop. There are no Leaflet popups.
+- **Layout.** Anything anchored below the header offsets by `--app-header-h`, not a literal `3rem`, because iOS adds a safe-area inset. Use `md:` variants rather than an `isDesktop &&` class switch, which causes a hydration jump.
+- **No `target="_blank"` on an internal route.** The native shells hand it to the OS, where the route cannot resolve. Use `next/link`.
+- **Native shells.** Never commit `src/app/_api_native_disabled`, `android/key.properties`, a `.jks` or `.keystore`. `ios-templates/` and `android-templates/` are the source of truth for hand edits to the generated projects. New server-only paths go in the `SERVER_ONLY` list in `scripts/native-build.mjs` and in `tests/server/route-layout.test.ts`.
+- **Do not re-enable the image optimizer** (`images.unoptimized` in `next.config.mjs`) or add `remotePatterns` without reading [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md).
 
 ## About the data source
 

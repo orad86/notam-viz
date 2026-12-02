@@ -10,7 +10,7 @@ updates:
         update-types: [minor, patch]
     ignore:
       # Majors are deliberate, planned upgrades. Capacitor's major is pinned by
-      # Google Play's target SDK (see CLAUDE.md); Next and React move together
+      # Google Play's target SDK (see docs/ANDROID.md); Next and React move together
       # (tracked in the Next.js upgrade issue).
       - dependency-name: next
         update-types: [version-update:semver-major]

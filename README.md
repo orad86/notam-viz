@@ -103,7 +103,7 @@ Next.js 14 (App Router) and React 18, TypeScript in strict mode, Tailwind CSS v4
 | [docs/IOS.md](docs/IOS.md), [docs/ANDROID.md](docs/ANDROID.md) | Building and releasing the native apps |
 | [docs/SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) | The latest security review and its open items |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Release notes and known technical debt |
-| [CLAUDE.md](CLAUDE.md) | Conventions for AI coding agents, which people will find useful too |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Workflow and the rules that are easy to break |
 
 <details>
 <summary>npm scripts</summary>
