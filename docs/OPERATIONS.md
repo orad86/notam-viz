@@ -83,16 +83,22 @@ npx tsx scripts/scrape.ts
 
 ## Manual NOTAM import (emergency)
 
-**Current state (since 2026-11-14): the daily scrape is disabled.** The IAA moved its NOTAM page from `brin.iaa.gov.il/MobileAeroinfo` to https://aeroinfo.iaa.gov.il/Notams, which sits behind Radware bot protection, and every scrape from 2026-11-10 failed with `WafChallengeError` (#70). Until there is a scraper for the new site, the snapshot is published by hand. Re-enable the cron with `gh workflow enable scrape.yml` only once the scraper targets the new page.
+**Current state (since 2026-11-14): the daily scrape is disabled.** The IAA moved its NOTAM page from `brin.iaa.gov.il/MobileAeroinfo` to https://aeroinfo.iaa.gov.il/Notams, which sits behind Radware bot protection, and every scrape from 2026-11-10 failed with `WafChallengeError` (#70). The snapshot is published by hand from a capture in a person's browser. Re-enable the cron with `gh workflow enable scrape.yml` only if the IAA allowlists a fixed IP or publishes a feed and the scraper is rewritten for it.
 
-1. Open https://aeroinfo.iaa.gov.il/Notams in a normal browser and **expand every entry** (`▼`). Collapsed entries carry only a 3-line preview, not the ICAO text.
-2. Select the whole page, from "Aeronautical Information Services" down to "Total number of Notams: N", and save it as a text file outside the repo.
-3. Dry run, then publish (reads `KV_REST_API_URL` / `KV_REST_API_TOKEN` from `.env.local`):
+**One-time setup:** run `npm run bookmarklet`, create a browser bookmark, and paste the printed `javascript:` URL as its address.
+
+1. Open https://aeroinfo.iaa.gov.il/Notams in your normal browser and wait for the list to load.
+2. Click the bookmark. It expands every entry (`▼`) and downloads the page text as `iaa-notams-YYYYMMDD-HHMM.txt`. If an entry will not expand, or the page is not the loaded list, it alerts and saves nothing. Source: [scripts/capture-bookmarklet.js](../scripts/capture-bookmarklet.js).
+3. Dry run, then publish (reads `KV_REST_API_URL` / `KV_REST_API_TOKEN` from `.env.local`). With no file argument the script uses the newest `iaa-notams-*.txt` in `~/Downloads`:
 
 ```bash
-npm run import:manual -- ~/notams.txt --dry-run
-npm run import:manual -- ~/notams.txt
+npm run import:manual -- --dry-run
+npm run import:manual
 ```
+
+**Fallback without the bookmark:** expand every entry by hand (collapsed entries carry only a 3-line preview, not the ICAO text), select the page from "Aeronautical Information Services" down to "Total number of Notams: N", save it as a text file outside the repo, and pass its path: `npm run import:manual -- ~/notams.txt --dry-run`.
+
+The capture runs in a person's browser on purpose. The site sits behind Radware Bot Manager, and unattended scraping of it is not pursued (see [SCRAPING.md](SCRAPING.md)).
 
 The script ([scripts/import-manual.ts](../scripts/import-manual.ts)) extracts each `(A0897/26 NOTAMR … )` block, strips the outer parentheses the site adds, parses it with the same `parseNotamBlock` the scraper uses, and writes `notams:latest` in the same payload shape (`source` is the new page URL, `fetchedAt` is the import time). It refuses to write if any entry was copied without its ICAO text, if the block count disagrees with "Total number of Notams", or if any block fails to parse. The CDN caches `/api/notams` for up to an hour, so a new import can take that long to show up.
 

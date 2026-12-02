@@ -63,7 +63,7 @@ gh workflow run "Daily Scrape"
 
 - [docs/STRUCTURE.md](docs/STRUCTURE.md) — project layout, conventions, where new files belong.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — system overview, modules, data flow (scraper → KV → API → UI).
-- [docs/SCRAPING.md](docs/SCRAPING.md) — IAA mobile endpoint, Radware WAF bypass, cookie jar, retry strategy.
+- [docs/SCRAPING.md](docs/SCRAPING.md) — historical: the scraper for the old IAA mobile endpoint. Current NOTAMs come from the browser capture in [docs/OPERATIONS.md](docs/OPERATIONS.md) §Manual NOTAM import.
 - [docs/REFERENCE.md](docs/REFERENCE.md) — `ParsedNotam` shape, geometry union, Q-code decoder tables, `GET /api/notams` contract.
 - [docs/OPERATIONS.md](docs/OPERATIONS.md) — env vars (KV + cookie jar), daily scrape workflow, deployment notes, cookie-jar refresh procedure.
 - [docs/TESTING.md](docs/TESTING.md) — Vitest setup, fixtures, conventions, coverage gaps.

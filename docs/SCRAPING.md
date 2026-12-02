@@ -1,6 +1,8 @@
 # Scraping
 
-Deep dive on how notam-viz gets data past the IAA's Radware CloudWAF + Bot Manager. This is the most operationally load-bearing part of the app; understand it before changing anything in [src/lib/server/scraper-mobile.ts](../src/lib/server/scraper-mobile.ts).
+> **Historical (since 2026-11-10).** This describes the scraper for the old `brin.iaa.gov.il/MobileAeroinfo` site. The IAA now publishes NOTAMs at https://aeroinfo.iaa.gov.il/Notams behind the same Radware Bot Manager (same `stormcaster.js` path and bot-manager ID), which also blocks VPN and datacenter IPs. Unattended scraping of the new site is not pursued: the snapshot comes from a capture in a person's browser, see [OPERATIONS.md](OPERATIONS.md) §Manual NOTAM import. A fully automated feed would need the IAA to allowlist a fixed IP or publish one.
+
+Deep dive on how notam-viz got data past the IAA's Radware CloudWAF + Bot Manager on the old site. This is the most operationally load-bearing part of the app; understand it before changing anything in [src/lib/server/scraper-mobile.ts](../src/lib/server/scraper-mobile.ts).
 
 ## Contents
 - [Why the mobile endpoint](#why-the-mobile-endpoint)

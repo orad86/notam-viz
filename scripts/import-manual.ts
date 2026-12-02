@@ -1,17 +1,43 @@
-import { readFileSync } from 'node:fs';
-import { extractManualBlocks, validateManualExtract } from '../src/lib/server/manual-import';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import {
+  extractManualBlocks,
+  isCaptureFile,
+  pickLatestCapture,
+  validateManualExtract,
+} from '../src/lib/server/manual-import';
 import { buildPayload } from '../src/lib/server/publish';
 import { setLatestNotams } from '../src/lib/server/kv';
 import { IAA_NOTAMS_URL } from '../src/lib/server/config';
 import { log } from '../src/lib/server/log';
 
+// With no file argument, use the newest file the capture bookmarklet
+// (scripts/capture-bookmarklet.js) saved to ~/Downloads.
+function latestCapture(): string {
+  const dir = join(homedir(), 'Downloads');
+  // Filter by name before stat: one dangling symlink elsewhere in Downloads
+  // must not break the import.
+  const files = readdirSync(dir)
+    .filter(isCaptureFile)
+    .map((name) => ({ name, mtimeMs: statSync(join(dir, name)).mtimeMs }));
+  const name = pickLatestCapture(files);
+  if (!name) {
+    throw new Error(
+      `No iaa-notams-*.txt in ${dir}. Run the capture bookmarklet, or pass a file: npm run import:manual -- <file> [--dry-run]`,
+    );
+  }
+  const path = join(dir, name);
+  // fetchedAt is the import time, so make a stale capture visible here.
+  const ageMin = Math.round((Date.now() - statSync(path).mtimeMs) / 60000);
+  console.log(`Using ${path} (captured ${ageMin} min ago)`);
+  return path;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes('--dry-run');
-  const file = args.find((a) => !a.startsWith('--'));
-  if (!file) {
-    throw new Error('Usage: npm run import:manual -- <copied-notams.txt> [--dry-run]');
-  }
+  const file = args.find((a) => !a.startsWith('--')) ?? latestCapture();
 
   // parseNotamDate builds B)/C) times with the local-time Date constructor;
   // they are UTC, so any other zone shifts every NOTAM. The cron runs in UTC.
