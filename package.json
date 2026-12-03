@@ -59,7 +59,7 @@
     "@typescript-eslint/eslint-plugin": "^8.59.0",
     "@typescript-eslint/parser": "^8.59.0",
     "@vitest/coverage-v8": "^4.1.4",
-    "eslint": "^8.57.1",
+    "eslint": "^10.16.0",
     "eslint-config-next": "^14.2.35",
     "playwright": "^1.59.1",
     "postcss": "^8",
