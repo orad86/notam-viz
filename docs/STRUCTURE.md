@@ -50,9 +50,10 @@ src/lib/
 │   └── route-filter.ts     Route corridor + altitude band matching.
 ├── analytics/      Anonymous launch counters (Edge-safe; used by src/middleware.ts and /admin).
 │   ├── classify.ts         Request → ios | android | web | bot; city normalisation.
+│   ├── source.ts           Request → what loaded the feed, client family, referring host.
 │   ├── time.ts             Israel-local date/hour and date arithmetic.
 │   ├── store.ts            stats:YYYY-MM-DD hash layout, record + read.
-│   └── aggregate.ts        Daily hashes → dashboard KPIs, series, heatmap, cities.
+│   └── aggregate.ts        Daily hashes → dashboard KPIs, series, rankings, changes.
 ├── admin/
 │   └── session.ts          Env-only admin config, credential check, signed session cookie.
 ├── export/         Selection → file-format builders.

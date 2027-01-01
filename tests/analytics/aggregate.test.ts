@@ -35,8 +35,8 @@ describe('summarize', () => {
 
   it('builds a stacked daily series without bots', () => {
     expect(s.daily).toEqual([
-      { date: '2026-11-01', ios: 3, android: 0, web: 1, total: 4 },
-      { date: '2026-11-02', ios: 1, android: 2, web: 0, total: 3 },
+      { date: '2026-11-01', ios: 3, android: 0, web: 1, unknown: 0, total: 4 },
+      { date: '2026-11-02', ios: 1, android: 2, web: 0, unknown: 0, total: 3 },
     ]);
   });
 
@@ -72,5 +72,53 @@ describe('summarize', () => {
     const empty = summarize([day('2026-11-01', {})], [day('2026-10-31', {})], 10);
     expect(empty).toMatchObject({ total: 0, today: 0, changePct: null, heatMax: 0, otherCities: 0 });
     expect(empty.cities).toEqual([]);
+  });
+
+  it('counts launches stored without a platform', () => {
+    const t = summarize([day('2026-11-01', { 'h:16': 3, 'h:16:web': 1, 'h:99': 5 })], [], 10);
+    expect(t).toMatchObject({ total: 4, unknownPlatform: 3, today: 4 });
+    expect(t.heat[0][16]).toBe(4);
+    expect(t.daily[0]).toMatchObject({ web: 1, unknown: 3, total: 4 });
+  });
+
+  it('ranks what changed by size, in both directions', () => {
+    const t = summarize(
+      [day('2026-11-02', { 'h:1:web': 9, 'city:Haifa': 9 })],
+      [day('2026-11-01', { 'h:1:web': 2, 'h:1:ios': 5, 'city:Eilat': 7 })],
+      10,
+    );
+    expect(t.movers).toEqual([
+      { kind: 'city', name: 'Haifa', before: 0, now: 9 },
+      { kind: 'city', name: 'Eilat', before: 7, now: 0 },
+      { kind: 'platform', name: 'web', before: 2, now: 9 },
+      { kind: 'platform', name: 'ios', before: 5, now: 0 },
+    ]);
+  });
+
+  it('describes the busiest days and skips empty ones', () => {
+    const t = summarize([...current, day('2026-11-03', { 'h:4:bot': 50 })], [], 10);
+    expect(t.peaks).toEqual([
+      { date: '2026-11-01', total: 4, hour: 9, hourCount: 4, city: { name: 'Haifa', count: 4 } },
+      { date: '2026-11-02', total: 3, hour: 14, hourCount: 3, city: { name: 'Tel Aviv-Yafo', count: 2 } },
+    ]);
+    expect(t.typicalDay).toBe(3);
+  });
+
+  it('sums the request-source counters across days', () => {
+    const t = summarize(
+      [
+        day('2026-11-01', { 'src:direct': 2, 'src:bogus': 9, 'client:direct:Chrome': 2, 'ref:direct': 1 }),
+        day('2026-11-02', { 'src:direct': 1, 'src:site': 4, 'country:IL': 5, 'host:a.example': 5, 'site:b.example': 1 }),
+      ],
+      [],
+      10,
+    );
+    expect(t.sources).toEqual({ site: 4, embed: 0, direct: 3 });
+    expect(t.clients).toEqual([{ name: 'direct:Chrome', count: 2 }]);
+    expect(t.countries).toEqual([{ name: 'IL', count: 5 }]);
+    expect(t.hosts).toEqual([{ name: 'a.example', count: 5 }]);
+    expect(t.embedders).toEqual([{ name: 'b.example', count: 1 }]);
+    expect(t.referrers).toEqual([{ name: 'direct', count: 1 }]);
+    expect(t.total).toBe(0);
   });
 });

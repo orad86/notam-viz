@@ -9,3 +9,6 @@ export const PLATFORM_BG: Record<Platform, string> = {
   web: 'bg-series-3',
   bot: 'bg-ink-3',
 };
+
+// Launches whose stored counter has no platform.
+export const UNKNOWN_BG = 'bg-rule-strong';

@@ -1,5 +1,5 @@
 import type { Redis } from '@upstash/redis';
-import { STATS_KEY_PREFIX, STATS_TTL_SECONDS } from '@/lib/server/config';
+import { STATS_KEY_PREFIX, STATS_MAX_FIELDS, STATS_TTL_SECONDS } from '@/lib/server/config';
 import type { Platform } from './classify';
 import { localTime } from './time';
 
@@ -8,6 +8,12 @@ import { localTime } from './time';
 //   stats:2026-11-03
 //     h:14:ios        -> 12    launches in the 14:00 hour from the iOS app
 //     city:Haifa      -> 31    launches from Haifa (bots excluded)
+//     country:IL      -> 40    launches by country (bots excluded)
+//     src:direct      -> 9     web launches by caller: site | embed | direct
+//     client:direct:Chrome -> 9   the same, by client family (fixed list)
+//     host:example.org     -> 12  web launches by our address that was used
+//     site:example.com     -> 2   other websites whose pages load the feed
+//     ref:example.com      -> 5   home page opens by referring site
 //
 // Counters only. No IP, no user agent, no per-launch record.
 
@@ -37,9 +43,30 @@ export async function recordLaunch(
   redis: Redis,
   platform: Platform,
   city: string,
+  extra: string[] = [],
   now: Date = new Date(),
 ): Promise<void> {
   const { key, fields } = launchFields(platform, city, now);
+  await increment(redis, key, [...fields, ...extra]);
+}
+
+export async function recordPageOpen(
+  redis: Redis,
+  fields: string[],
+  now: Date = new Date(),
+): Promise<void> {
+  if (fields.length > 0) await increment(redis, statsKey(localTime(now).date), fields);
+}
+
+// `site:` and `ref:` names come from headers the caller controls. Once a day's
+// hash is large, lump them together so made-up names cannot grow it forever.
+const CALLER_NAMED = /^(site|ref):(?!direct$).*/;
+
+async function increment(redis: Redis, key: string, names: string[]): Promise<void> {
+  let fields = names;
+  if (names.some((f) => CALLER_NAMED.test(f)) && (await redis.hlen(key)) >= STATS_MAX_FIELDS) {
+    fields = names.map((f) => f.replace(CALLER_NAMED, '$1:other'));
+  }
   const p = redis.pipeline();
   for (const f of fields) p.hincrby(key, f, 1);
   p.expire(key, STATS_TTL_SECONDS);

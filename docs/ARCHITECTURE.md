@@ -101,7 +101,7 @@ Two separate flows.
 3. On hit → responds 200 with `Cache-Control: public, s-maxage=3600, stale-while-revalidate=86400`. On miss (empty KV) → 503 `{ errors: ['No cached NOTAMs in KV yet — run the scrape workflow'] }`. On throw → 500 with the error message.
 4. Page stores the parsed list in React state and renders.
 
-Before step 2, [src/middleware.ts](../src/middleware.ts) counts the request as one launch (platform, Israel-local hour, city) in a `stats:YYYY-MM-DD` hash, inside `waitUntil` so the response is not delayed. It runs ahead of the CDN cache, so cache hits are counted too. See [docs/OPERATIONS.md](OPERATIONS.md) §Usage stats and admin dashboard.
+Before step 2, [src/middleware.ts](../src/middleware.ts) counts the request as one launch (platform, Israel-local hour, city, country, and for web requests what loaded the feed) in a `stats:YYYY-MM-DD` hash, inside `waitUntil` so the response is not delayed. It runs ahead of the CDN cache, so cache hits are counted too. See [docs/OPERATIONS.md](OPERATIONS.md) §Usage stats and admin dashboard.
 
 ## Module breakdown
 
@@ -144,9 +144,10 @@ Server-only modules. Run on Node, read env vars, talk to KV / Upstash / Playwrig
 Usage counters and the admin gate. Edge-safe (no Node APIs), so the middleware can import them.
 
 - [src/lib/analytics/classify.ts](../src/lib/analytics/classify.ts) — `classifyPlatform(origin, userAgent)` → `ios | android | web | bot`; `normalizeCity`. Pure.
+- [src/lib/analytics/source.ts](../src/lib/analytics/source.ts) — what loaded the feed (`site | embed | direct`), client family, and referring host, from request headers. Pure.
 - [src/lib/analytics/time.ts](../src/lib/analytics/time.ts) — Israel-local `localTime`, `addDays`, `lastNDates`, `weekdayOf`.
-- [src/lib/analytics/store.ts](../src/lib/analytics/store.ts) — the `stats:*` hash layout: `launchFields` (pure), `recordLaunch`, `readDays`.
-- [src/lib/analytics/aggregate.ts](../src/lib/analytics/aggregate.ts) — `summarize()` turns daily hashes into the dashboard's KPIs, series, heatmap and city ranking. Pure.
+- [src/lib/analytics/store.ts](../src/lib/analytics/store.ts) — the `stats:*` hash layout: `launchFields` (pure), `recordLaunch`, `recordPageOpen`, `readDays`.
+- [src/lib/analytics/aggregate.ts](../src/lib/analytics/aggregate.ts) — `summarize()` turns daily hashes into the dashboard's KPIs, series, heatmap, rankings, biggest changes and busiest days. Pure.
 - [src/lib/admin/session.ts](../src/lib/admin/session.ts) — `adminConfig()` (null unless all `ADMIN_*` env vars are set), constant-time `credentialsMatch`, and the HMAC-signed session cookie (`signSession` / `verifySession`), all on Web Crypto.
 
 ### `src/lib/export/`
