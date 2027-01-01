@@ -1,7 +1,7 @@
 import type { Redis } from '@upstash/redis';
 import { describe, it, expect } from 'vitest';
 import { STATS_MAX_FIELDS } from '@/lib/server/config';
-import { launchFields, recordLaunch, recordPageOpen } from '@/lib/analytics/store';
+import { increment, launchFields, recordLaunch } from '@/lib/analytics/store';
 import { addDays, lastNDates, localTime, weekdayOf } from '@/lib/analytics/time';
 
 describe('localTime (Israel)', () => {
@@ -79,8 +79,7 @@ describe('recording', () => {
   it('stops adding caller-supplied names once the day is full', async () => {
     const { redis, written } = fakeRedis(STATS_MAX_FIELDS);
     await recordLaunch(redis, 'web', 'Haifa', ['src:embed', 'site:a.example'], at);
-    await recordPageOpen(redis, ['ref:b.example'], at);
-    await recordPageOpen(redis, ['ref:direct'], at);
-    expect(written).toEqual(['h:14:web', 'city:Haifa', 'src:embed', 'site:other', 'ref:other', 'ref:direct']);
+    await increment(redis, 'k', ['uref:b.example', 'uref:direct']);
+    expect(written).toEqual(['h:14:web', 'city:Haifa', 'src:embed', 'site:other', 'uref:other', 'uref:direct']);
   });
 });

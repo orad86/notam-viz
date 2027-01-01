@@ -29,7 +29,8 @@ export interface RequestTraits {
   referer: string | null;
   secFetchSite: string | null;
   userAgent: string | null;
-  country: string | null | undefined;
+  /** `utm_source` of the page that was opened, if the link carried one. */
+  campaign?: string | null;
 }
 
 // Host name only, bounded, because it becomes part of a Redis hash field name.
@@ -88,27 +89,25 @@ export function clientFamily(userAgent: string | null): string {
   return CLIENTS.find(([re]) => re.test(userAgent ?? ''))?.[1] ?? 'Other';
 }
 
-// Extra hash fields for one launch. Bots get none, as with cities.
+// Extra hash fields for one web launch.
 export function sourceFields(platform: Platform, t: RequestTraits): string[] {
-  if (platform === 'bot') return [];
-  const fields: string[] = [];
-  const country = t.country?.toUpperCase();
-  if (country && /^[A-Z]{2}$/.test(country)) fields.push(`country:${country}`);
-  // The apps are already identified by platform; the rest is about the web.
-  if (platform !== 'web') return fields;
+  // The apps are already identified by platform; this is about the web.
+  if (platform !== 'web') return [];
   const { source, site } = classifyWebSource(t);
-  fields.push(`src:${source}`, `client:${source}:${clientFamily(t.userAgent)}`);
+  const fields = [`src:${source}`, `client:${source}:${clientFamily(t.userAgent)}`];
   const own = ownHost(t.host);
   if (own) fields.push(`host:${own}`);
   if (site) fields.push(`site:${site}`);
   return fields;
 }
 
-// Hash fields for one opening of the home page: the site that linked to it.
-// "direct" covers a typed address, a bookmark, and apps that hide the referrer
-// (WhatsApp, most mail clients).
+// Where one opening of the home page came from. A `utm_source` tag wins over the
+// referrer, because chat apps hide the referrer: sharing `/?utm_source=whatsapp`
+// is the only way to see those visits. "direct" means neither was present.
 export function pageOpenFields(t: RequestTraits): string[] {
+  const tag = t.campaign?.toLowerCase();
+  if (tag && /^[a-z0-9_-]{1,30}$/.test(tag)) return [`uref:link:${tag}`];
   const ref = hostOf(t.referer);
   if (ref !== null && ref === ownHost(t.host)) return [];
-  return [`ref:${ref ?? 'direct'}`];
+  return [`uref:${ref ?? 'direct'}`];
 }

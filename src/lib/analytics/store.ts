@@ -8,12 +8,16 @@ import { localTime } from './time';
 //   stats:2026-11-03
 //     h:14:ios        -> 12    launches in the 14:00 hour from the iOS app
 //     city:Haifa      -> 31    launches from Haifa (bots excluded)
-//     country:IL      -> 40    launches by country (bots excluded)
 //     src:direct      -> 9     web launches by caller: site | embed | direct
 //     client:direct:Chrome -> 9   the same, by client family (fixed list)
 //     host:example.org     -> 12  web launches by our address that was used
 //     site:example.com     -> 2   other websites whose pages load the feed
-//     ref:example.com      -> 5   home page opens by referring site
+//
+//   Counted once per visitor per day (see visitors.ts):
+//     u:ios                -> 7    visitors by kind: ios | android | site | embed | direct
+//     ucountry:IL          -> 9    people by country
+//     uref:example.com     -> 5    website visitors by referring site or link tag
+//     opens:people         -> 21   every launch by a person, for opens per user
 //
 // Counters only. No IP, no user agent, no per-launch record.
 
@@ -50,19 +54,11 @@ export async function recordLaunch(
   await increment(redis, key, [...fields, ...extra]);
 }
 
-export async function recordPageOpen(
-  redis: Redis,
-  fields: string[],
-  now: Date = new Date(),
-): Promise<void> {
-  if (fields.length > 0) await increment(redis, statsKey(localTime(now).date), fields);
-}
-
-// `site:` and `ref:` names come from headers the caller controls. Once a day's
+// `site:` and `uref:` names come from headers the caller controls. Once a day's
 // hash is large, lump them together so made-up names cannot grow it forever.
-const CALLER_NAMED = /^(site|ref):(?!direct$).*/;
+const CALLER_NAMED = /^(site|uref):(?!direct$).*/;
 
-async function increment(redis: Redis, key: string, names: string[]): Promise<void> {
+export async function increment(redis: Redis, key: string, names: string[]): Promise<void> {
   let fields = names;
   if (names.some((f) => CALLER_NAMED.test(f)) && (await redis.hlen(key)) >= STATS_MAX_FIELDS) {
     fields = names.map((f) => f.replace(CALLER_NAMED, '$1:other'));

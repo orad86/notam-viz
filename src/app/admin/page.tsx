@@ -46,6 +46,17 @@ const TOP_ROWS = 8;
 // These counters start with v0.7.13, so older days have none.
 const NEW_COUNTER_EMPTY = 'Nothing recorded in this range. Counting started with v0.7.13.';
 
+const USERS_EMPTY = 'Nothing recorded in this range. Counting started with v0.7.14.';
+
+function decimal(n: number | null): string {
+  return n === null ? '–' : n.toFixed(1);
+}
+
+function referrerLabel(name: string): string {
+  if (name === 'direct') return 'Unknown (typed, bookmark, chat app)';
+  return name.startsWith('link:') ? `Tagged link: ${name.slice(5)}` : name;
+}
+
 const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
 
 function bars(rows: CountRow[], label: (name: string) => string = (n) => n): BarRow[] {
@@ -63,10 +74,20 @@ function clientLabel(name: string): string {
   return isWebSource(source) ? `${family.join(':')} · ${WEB_SOURCE_LABELS[source]}` : name;
 }
 
-function CountPanel({ label, title, rows }: { label: string; title: string; rows: BarRow[] }) {
+function CountPanel({
+  label,
+  title,
+  rows,
+  empty = NEW_COUNTER_EMPTY,
+}: {
+  label: string;
+  title: string;
+  rows: BarRow[];
+  empty?: string;
+}) {
   return (
     <Panel label={label} title={title}>
-      <BarList empty={NEW_COUNTER_EMPTY} max={Math.max(0, ...rows.map((r) => r.count))} rows={rows} />
+      <BarList empty={empty} max={Math.max(0, ...rows.map((r) => r.count))} rows={rows} />
     </Panel>
   );
 }
@@ -161,145 +182,196 @@ export default async function AdminPage({
           </p>
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-3">
               <KpiTile
-                label={`Launches · last ${periodNoun}`}
-                value={s.total}
-                note={periodNoun}
-                changePct={s.changePct}
+                label="Users · today"
+                value={s.users.today}
+                note={`so far, by ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`}
               />
               <KpiTile
-                label="Launches · today"
-                value={s.today}
-                note={`so far, by ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`}
+                label="Users · per day"
+                value={decimal(s.users.perDay)}
+                note={`average, last ${periodNoun}`}
+              />
+              <KpiTile
+                label="Opens per user"
+                value={decimal(s.users.opensPerUser)}
+                note="times each user opens it in a day"
               />
             </div>
 
-            <Panel label="When" title="Daily launches">
-              {s.total === 0 ? (
-                <p className="text-sm text-ink-3">No launches recorded in this range yet.</p>
+            <Panel label="Who" title="Daily users">
+              {s.users.perDay === null ? (
+                <p className="text-sm text-ink-3">{USERS_EMPTY}</p>
               ) : (
-                <DailyChart daily={s.daily} />
+                <DailyChart daily={s.users.daily} noun="users" />
               )}
             </Panel>
 
             <div className="grid gap-4 md:grid-cols-2">
-              <Panel label="Why" title={`Biggest changes vs previous ${periodNoun}`}>
-                <MoverTable movers={s.movers} />
-              </Panel>
-              <Panel label="Why" title="Busiest days">
-                {s.peaks.length === 0 ? (
-                  <p className="text-sm text-ink-3">No launches recorded in this range yet.</p>
-                ) : (
-                  <>
-                    <PeakTable peaks={s.peaks} />
-                    <p className="mt-3 text-xs text-ink-3">
-                      A typical day in this range has {s.typicalDay} launches. When one hour or one
-                      city makes up most of a day, it is more likely one busy caller than many new
-                      users.
-                    </p>
-                  </>
-                )}
-              </Panel>
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-2">
-              <CountPanel
-                label="Who"
-                title="What loads the feed (web)"
-                rows={WEB_SOURCES.map((w) => ({
-                  key: w,
-                  label: WEB_SOURCE_LABELS[w],
-                  count: s.sources[w],
-                  barClass: 'bg-ink-2',
-                }))}
-              />
-              <CountPanel label="Who" title="Browser or client (web)" rows={bars(s.clients, clientLabel)} />
               <CountPanel
                 label="From"
-                title="Sites linking to the home page"
-                rows={bars(s.referrers, (n) => (n === 'direct' ? 'No referrer (typed, bookmark, chat app)' : n))}
+                title="What brought them to the website"
+                empty={USERS_EMPTY}
+                rows={bars(s.users.referrers, referrerLabel)}
               />
-              <CountPanel label="From" title="Other sites loading the feed" rows={bars(s.embedders)} />
-              <CountPanel label="Where" title="Web address used" rows={bars(s.hosts)} />
               <CountPanel
-                label="Where"
+                label="From"
                 title="Countries"
-                rows={bars(s.countries, (n) => regionNames.of(n) ?? n)}
+                empty={USERS_EMPTY}
+                rows={bars(s.users.countries, (n) => regionNames.of(n) ?? n)}
               />
             </div>
 
-            <Panel label="When" title="Weekday × hour">
-              <Heatmap heat={s.heat} max={s.heatMax} />
-            </Panel>
+            <CountPanel
+              label="Not users"
+              title="Others using your feed"
+              empty="None seen in this range. Counting started with v0.7.14."
+              rows={(['direct', 'embed'] as const).map((k) => ({
+                key: k,
+                label: k === 'direct' ? 'Scripts or other apps' : 'Visitors of other websites',
+                count: s.users.kinds[k],
+                barClass: 'bg-ink-2',
+              }))}
+            />
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <Panel label="How" title="Platform">
-                <BarList
-                  empty="No launches recorded in this range yet."
-                  total={s.total}
-                  max={Math.max(s.unknownPlatform, ...PLATFORMS.map((p) => s.platforms[p]))}
-                  rows={[
-                    ...PLATFORMS.filter((p) => p !== 'bot').map((p) => ({
-                      key: p,
-                      label: PLATFORM_LABELS[p],
-                      count: s.platforms[p],
-                      barClass: PLATFORM_BG[p],
-                    })),
-                    ...(s.unknownPlatform > 0
-                      ? [
-                          {
-                            key: 'unknown',
-                            label: 'Platform not recorded',
-                            count: s.unknownPlatform,
-                            barClass: UNKNOWN_BG,
-                          },
-                        ]
-                      : []),
-                    {
-                      key: 'bot',
-                      label: PLATFORM_LABELS.bot,
-                      count: s.platforms.bot,
-                      barClass: PLATFORM_BG.bot,
-                      divider: true,
-                      noPct: true,
-                      note: 'not counted as launches',
-                    },
-                  ]}
+            <details>
+              <summary className="cursor-pointer py-2 text-sm text-ink-2 hover:text-accent-text">
+                Launches, cities and trends
+              </summary>
+              <div className="mt-2 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <KpiTile
+                  label={`Launches · last ${periodNoun}`}
+                  value={s.total}
+                  note={periodNoun}
+                  changePct={s.changePct}
                 />
+                <KpiTile
+                  label="Launches · today"
+                  value={s.today}
+                  note={`so far, by ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`}
+                />
+              </div>
+
+              <Panel label="When" title="Daily launches">
+                {s.total === 0 ? (
+                  <p className="text-sm text-ink-3">No launches recorded in this range yet.</p>
+                ) : (
+                  <DailyChart daily={s.daily} noun="launches" />
+                )}
               </Panel>
 
-              <Panel label="Where" title="Top cities">
-                <BarList
-                  empty="No launches recorded in this range yet."
-                  max={Math.max(0, ...s.cities.map((c) => c.count), s.otherCities)}
-                  rows={[
-                    ...s.cities.map((c) => ({
-                      key: c.name,
-                      label: c.name,
-                      count: c.count,
-                      barClass: 'bg-ink-2',
-                    })),
-                    ...(s.otherCities > 0
-                      ? [
-                          {
-                            key: '__other',
-                            label: 'Other',
-                            count: s.otherCities,
-                            barClass: 'bg-rule-strong',
-                            divider: true,
-                          },
-                        ]
-                      : []),
-                  ]}
+              <div className="grid gap-4 md:grid-cols-2">
+                <Panel label="Why" title={`Biggest changes vs previous ${periodNoun}`}>
+                  <MoverTable movers={s.movers} />
+                </Panel>
+                <Panel label="Why" title="Busiest days">
+                  {s.peaks.length === 0 ? (
+                    <p className="text-sm text-ink-3">No launches recorded in this range yet.</p>
+                  ) : (
+                    <>
+                      <PeakTable peaks={s.peaks} />
+                      <p className="mt-3 text-xs text-ink-3">
+                        A typical day in this range has {s.typicalDay} launches. When one hour or one
+                        city makes up most of a day, it is more likely one busy caller than many new
+                        users.
+                      </p>
+                    </>
+                  )}
+                </Panel>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <CountPanel
+                  label="Who"
+                  title="What loads the feed (web)"
+                  rows={WEB_SOURCES.map((w) => ({
+                    key: w,
+                    label: WEB_SOURCE_LABELS[w],
+                    count: s.sources[w],
+                    barClass: 'bg-ink-2',
+                  }))}
                 />
+                <CountPanel label="Who" title="Browser or client (web)" rows={bars(s.clients, clientLabel)} />
+                <CountPanel label="From" title="Other sites loading the feed" rows={bars(s.embedders)} />
+                <CountPanel label="Where" title="Web address used" rows={bars(s.hosts)} />
+              </div>
+
+              <Panel label="When" title="Weekday × hour">
+                <Heatmap heat={s.heat} max={s.heatMax} />
               </Panel>
-            </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <Panel label="How" title="Platform">
+                  <BarList
+                    empty="No launches recorded in this range yet."
+                    total={s.total}
+                    max={Math.max(s.unknownPlatform, ...PLATFORMS.map((p) => s.platforms[p]))}
+                    rows={[
+                      ...PLATFORMS.filter((p) => p !== 'bot').map((p) => ({
+                        key: p,
+                        label: PLATFORM_LABELS[p],
+                        count: s.platforms[p],
+                        barClass: PLATFORM_BG[p],
+                      })),
+                      ...(s.unknownPlatform > 0
+                        ? [
+                            {
+                              key: 'unknown',
+                              label: 'Platform not recorded',
+                              count: s.unknownPlatform,
+                              barClass: UNKNOWN_BG,
+                            },
+                          ]
+                        : []),
+                      {
+                        key: 'bot',
+                        label: PLATFORM_LABELS.bot,
+                        count: s.platforms.bot,
+                        barClass: PLATFORM_BG.bot,
+                        divider: true,
+                        noPct: true,
+                        note: 'not counted as launches',
+                      },
+                    ]}
+                  />
+                </Panel>
+
+                <Panel label="Where" title="Top cities">
+                  <BarList
+                    empty="No launches recorded in this range yet."
+                    max={Math.max(0, ...s.cities.map((c) => c.count), s.otherCities)}
+                    rows={[
+                      ...s.cities.map((c) => ({
+                        key: c.name,
+                        label: c.name,
+                        count: c.count,
+                        barClass: 'bg-ink-2',
+                      })),
+                      ...(s.otherCities > 0
+                        ? [
+                            {
+                              key: '__other',
+                              label: 'Other',
+                              count: s.otherCities,
+                              barClass: 'bg-rule-strong',
+                              divider: true,
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                </Panel>
+              </div>
+              </div>
+            </details>
 
             <p className="pt-2 text-2xs text-ink-3">
-              Anonymous counts of app launches (one per NOTAM fetch), so they are not a number of people.
-              No IPs or identifiers are stored. Location comes from IP geolocation. Callers can fake the
-              headers behind “what loads the feed”.
+              User counts are estimates and unique within one day only: someone who returns tomorrow
+              counts again, so days cannot be added up into a number of people. IPs are never stored.
+              Users who installed an app are not in the referrer list; see App Store Connect and Play
+              Console for those. Callers can fake the headers behind these counts.
             </p>
           </>
         )}

@@ -48,7 +48,7 @@ These are easy to break and each has a reason behind it:
 - **Design system.** Use the token utilities (`bg-paper-raised`, `text-ink-2`), never raw hex. `src/app/theme/tokens.css` and `tailwind-bridge.css` are copied from an upstream repo and are not edited here. Light theme only. Icons come from `lucide-react`; no emoji in source or docs.
 - **Strict TypeScript and ESLint.** `any` needs a comment explaining why.
 - **No new dependencies without a specific reason.** The runtime UI dependencies are `lucide-react`, `clsx` and `tailwind-merge`.
-- **Anonymous stats only.** Never store an IP, user agent or per-launch record.
+- **Anonymous stats only.** Never store an IP, user agent or per-launch record. Unique visitors are an estimate made with a salt that is deleted after about a day (`src/lib/analytics/visitors.ts`); do not lengthen its life or link one day to the next.
 - **No secrets in the repository,** not even sample values for the `/admin` credentials. `/admin` is never linked from the UI or listed in `robots.txt`.
 - **One source for URLs, KV keys and cache windows:** `src/lib/server/config.ts`. Do not inline them elsewhere.
 - **Log with `log(level, event, fields)`** from `src/lib/server/log.ts`, using dotted event names such as `api.notams.served`.

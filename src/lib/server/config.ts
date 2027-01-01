@@ -29,6 +29,11 @@ export const CACHE_STALE_SECONDS = 86400;
 // docs/OPERATIONS.md §Usage stats.
 export const STATS_KEY_PREFIX = 'stats:';
 export const STATS_TTL_SECONDS = 400 * 86400;
+// Unique-visitor working data, deleted after about a day (26 h covers the 25 h
+// day when clocks change). See src/lib/analytics/visitors.ts.
+export const STATS_SALT_PREFIX = 'stats-salt:';
+export const STATS_VISITORS_PREFIX = 'stats-visitors:';
+export const STATS_VISITOR_TTL_SECONDS = 26 * 3600;
 export const STATS_TZ = 'Asia/Jerusalem';
 export const STATS_TOP_CITIES = 10;
 // Past this many fields in one day, caller-supplied host names are lumped as "other".

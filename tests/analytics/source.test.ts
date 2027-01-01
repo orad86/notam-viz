@@ -17,7 +17,6 @@ const req = (over: Partial<RequestTraits> = {}): RequestTraits => ({
   referer: null,
   secFetchSite: null,
   userAgent: CHROME,
-  country: 'IL',
   ...over,
 });
 
@@ -83,27 +82,28 @@ describe('clientFamily', () => {
 describe('sourceFields', () => {
   it('describes a direct web call', () => {
     expect(sourceFields('web', req())).toEqual([
-      'country:IL',
       'src:direct',
       'client:direct:Chrome',
       'host:app.example.org',
     ]);
   });
 
-  it('adds only the country for the apps, and nothing for bots', () => {
-    expect(sourceFields('ios', req({ origin: 'capacitor://localhost' }))).toEqual(['country:IL']);
+  it('adds nothing for the apps and bots', () => {
+    expect(sourceFields('ios', req({ origin: 'capacitor://localhost' }))).toEqual([]);
     expect(sourceFields('bot', req())).toEqual([]);
-  });
-
-  it('drops a malformed country', () => {
-    expect(sourceFields('ios', req({ country: 'x:y' }))).toEqual([]);
   });
 });
 
 describe('pageOpenFields', () => {
   it('records the linking site, or direct, and ignores our own pages', () => {
-    expect(pageOpenFields(req({ referer: 'https://www.facebook.com/groups/1' }))).toEqual(['ref:facebook.com']);
-    expect(pageOpenFields(req())).toEqual(['ref:direct']);
+    expect(pageOpenFields(req({ referer: 'https://www.facebook.com/groups/1' }))).toEqual(['uref:facebook.com']);
+    expect(pageOpenFields(req())).toEqual(['uref:direct']);
     expect(pageOpenFields(req({ referer: 'https://app.example.org/privacy' }))).toEqual([]);
+  });
+
+  it('prefers a valid link tag over the referrer', () => {
+    const referer = 'https://t.me/';
+    expect(pageOpenFields(req({ referer, campaign: 'WhatsApp' }))).toEqual(['uref:link:whatsapp']);
+    expect(pageOpenFields(req({ referer, campaign: 'a b:c' }))).toEqual(['uref:t.me']);
   });
 });

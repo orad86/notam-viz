@@ -2,6 +2,7 @@ import { isPlatform, type Platform } from './classify';
 import { isWebSource, type WebSource } from './source';
 import type { DayCounts } from './store';
 import { weekdayOf } from './time';
+import type { VisitorKind } from './visitors';
 
 // Turns raw daily counter hashes into what the /admin dashboard draws. Pure.
 // "Launches" everywhere means human launches: bots appear only in `platforms`.
@@ -37,6 +38,20 @@ export interface PeakDay {
   city: CountRow | null;
 }
 
+// Visitors are unique within a day only, so sums over several days are
+// "user-days", never a number of distinct people.
+export interface UserSummary {
+  today: number;
+  /** Average per day, over the days that have visitor counts. */
+  perDay: number | null;
+  opensPerUser: number | null;
+  /** `web` is our own website; other callers are not people. */
+  daily: DailyPoint[];
+  kinds: Record<VisitorKind, number>;
+  countries: CountRow[];
+  referrers: CountRow[];
+}
+
 export interface UsageSummary {
   total: number;
   prevTotal: number;
@@ -59,13 +74,12 @@ export interface UsageSummary {
   /** Median launches per day, quiet days included. */
   typicalDay: number;
   sources: Record<WebSource, number>;
-  countries: CountRow[];
   hosts: CountRow[];
   /** Client families, named `{source}:{family}`. */
   clients: CountRow[];
   /** Other websites whose pages load the feed. */
   embedders: CountRow[];
-  referrers: CountRow[];
+  users: UserSummary;
 }
 
 interface DayTally {
@@ -76,7 +90,17 @@ interface DayTally {
   named: Record<Dimension, Map<string, number>>;
 }
 
-const DIMENSIONS = ['city', 'country', 'src', 'client', 'host', 'site', 'ref'] as const;
+const DIMENSIONS = [
+  'city',
+  'src',
+  'client',
+  'host',
+  'site',
+  'u',
+  'ucountry',
+  'uref',
+  'opens',
+] as const;
 type Dimension = (typeof DIMENSIONS)[number];
 
 function emptyNamed(): Record<Dimension, Map<string, number>> {
@@ -192,6 +216,38 @@ function findMovers(now: PeriodTally, before: PeriodTally): Mover[] {
     .slice(0, TOP_MOVERS);
 }
 
+function summarizeUsers(
+  days: DayCounts[],
+  tallies: DayTally[],
+  sum: Pick<DayTally, 'named'>,
+): UserSummary {
+  const daily: DailyPoint[] = days.map((d, i) => {
+    const u = tallies[i].named.u;
+    const [ios, android, web] = [u.get('ios') ?? 0, u.get('android') ?? 0, u.get('site') ?? 0];
+    return { date: d.date, ios, android, web, unknown: 0, total: ios + android + web };
+  });
+  const userDays = daily.reduce((n, d) => n + d.total, 0);
+  // Days before visitor counting began must not pull the average down, but
+  // quiet days after it must.
+  const first = tallies.findIndex((t) => t.named.u.size > 0);
+  const kind = (k: VisitorKind) => sum.named.u.get(k) ?? 0;
+  return {
+    today: daily.at(-1)?.total ?? 0,
+    perDay: first < 0 ? null : userDays / (days.length - first),
+    opensPerUser: userDays > 0 ? (sum.named.opens.get('people') ?? 0) / userDays : null,
+    daily,
+    kinds: {
+      ios: kind('ios'),
+      android: kind('android'),
+      site: kind('site'),
+      embed: kind('embed'),
+      direct: kind('direct'),
+    },
+    countries: ranked(sum.named.ucountry),
+    referrers: ranked(sum.named.uref),
+  };
+}
+
 export function summarize(
   current: DayCounts[],
   previous: DayCounts[],
@@ -240,10 +296,9 @@ export function summarize(
       .slice(0, TOP_PEAKS),
     typicalDay: median(daily.map((d) => d.total)),
     sources,
-    countries: ranked(now.named.country),
     hosts: ranked(now.named.host),
     clients: ranked(now.named.client),
     embedders: ranked(now.named.site),
-    referrers: ranked(now.named.ref),
+    users: summarizeUsers(current, tallies, now),
   };
 }

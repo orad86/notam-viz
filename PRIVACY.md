@@ -11,7 +11,7 @@ NOTAM Visualizer is a public, read-only viewer, available as a website and as na
 - No name, email, phone, or contact details.
 - No pilot profile, aircraft information, or flight plan data.
 - No advertising identifiers.
-- No third-party analytics scripts, and no tracking of individual users. See section 2.6 for the anonymous usage counts we keep.
+- No third-party analytics scripts, and no tracking of individual users over time. See section 2.6 for the anonymous usage counts we keep.
 - No cookies set by the application itself.
 - No device location. See section 2.4.
 
@@ -19,7 +19,7 @@ NOTAM Visualizer is a public, read-only viewer, available as a website and as na
 
 ### 2.1. IP address for rate limiting
 
-The `/api/notams` endpoint applies a per-IP rate limit of 30 requests per minute, backed by Upstash Redis. Your IP address is used only to enforce this limit. Rate-limit entries expire on the order of a minute and are not used for profiling or for the usage counts in section 2.6.
+The `/api/notams` endpoint applies a per-IP rate limit of 30 requests per minute, backed by Upstash Redis. Rate-limit entries expire on the order of a minute and are not used for profiling or for the usage counts in section 2.6. The only other use the Service makes of your IP address is the daily visitor estimate described there.
 
 ### 2.2. Platform request logs
 
@@ -46,11 +46,13 @@ Exports to PDF, GPX, and KML are generated on your device from data already on s
 To understand when, where and how the Service is used, the server counts each time the NOTAM feed is loaded (once per app or website start) and each time the website's home page is opened. Each load adds one to a set of totals:
 
 - the hour (Israel time) and the platform: iOS app, Android app, website, or automated client;
-- the city and country, as estimated by the hosting platform from the request's IP address;
+- the city, as estimated by the hosting platform from the request's IP address;
 - for web requests, whether the feed was loaded by our website, by another website or by a direct call, which of our web addresses was used, and the general type of browser or client (for example "Chrome"), chosen from a fixed list;
-- the host name of the website that linked to our home page or loaded the feed (for example `example.com`), never the full address.
+- the host name of another website that loaded the feed (for example `example.com`), never the full address.
 
-Only these running totals are stored, in Upstash Redis, and they are deleted after 400 days. Your IP address, full user agent, device identifiers and the time of any individual visit are not stored, and the totals cannot be linked back to you or to a device. Nothing is collected on your device and no cookie is set for this.
+We also estimate how many different people use the Service each day, in which countries, and which website or tagged link (`utm_source`) brought them to our home page. To avoid counting the same visitor twice in a day, the server combines your IP address and user agent into a one-way code, using a random key that is replaced every day. The code is used to update an estimate and is not itself stored. The key and the estimate's working data are deleted within about a day of last use, after which codes cannot be recreated and one day's visits cannot be connected to another's. Only the daily totals remain.
+
+The totals are stored in Upstash Redis and deleted after 400 days. Your IP address, full user agent, device identifiers and the time of any individual visit are not stored, and the totals cannot be linked back to you or to a device. Nothing is collected on your device and no cookie is set for this.
 
 ## 3. Data we publish
 
