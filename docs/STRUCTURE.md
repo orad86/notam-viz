@@ -53,6 +53,7 @@ src/lib/
 │   ├── source.ts           Request → what loaded the feed, client family, referring host.
 │   ├── time.ts             Israel-local date/hour and date arithmetic.
 │   ├── store.ts            stats:YYYY-MM-DD hash layout, record + read.
+│   ├── visitors.ts         Daily unique visitors (salted code → HyperLogLog, kept about a day).
 │   └── aggregate.ts        Daily hashes → dashboard KPIs, series, rankings, changes.
 ├── admin/
 │   └── session.ts          Env-only admin config, credential check, signed session cookie.

@@ -107,18 +107,39 @@ describe('summarize', () => {
   it('sums the request-source counters across days', () => {
     const t = summarize(
       [
-        day('2026-11-01', { 'src:direct': 2, 'src:bogus': 9, 'client:direct:Chrome': 2, 'ref:direct': 1 }),
-        day('2026-11-02', { 'src:direct': 1, 'src:site': 4, 'country:IL': 5, 'host:a.example': 5, 'site:b.example': 1 }),
+        day('2026-11-01', { 'src:direct': 2, 'src:bogus': 9, 'client:direct:Chrome': 2 }),
+        day('2026-11-02', { 'src:direct': 1, 'src:site': 4, 'host:a.example': 5, 'site:b.example': 1 }),
       ],
       [],
       10,
     );
     expect(t.sources).toEqual({ site: 4, embed: 0, direct: 3 });
     expect(t.clients).toEqual([{ name: 'direct:Chrome', count: 2 }]);
-    expect(t.countries).toEqual([{ name: 'IL', count: 5 }]);
     expect(t.hosts).toEqual([{ name: 'a.example', count: 5 }]);
     expect(t.embedders).toEqual([{ name: 'b.example', count: 1 }]);
-    expect(t.referrers).toEqual([{ name: 'direct', count: 1 }]);
     expect(t.total).toBe(0);
+  });
+
+  it('summarises people per day, leaving other callers out', () => {
+    const { users } = summarize(
+      [
+        day('2026-11-01', { 'h:1:web': 9 }),
+        day('2026-11-02', { 'u:ios': 2, 'u:site': 4, 'u:direct': 50, 'opens:people': 9, 'uref:direct': 3 }),
+        day('2026-11-03', {}),
+        day('2026-11-04', { 'u:android': 3, 'opens:people': 9, 'ucountry:IL': 3, 'uref:link:x': 1 }),
+      ],
+      [],
+      10,
+    );
+    // Averaged from the first counted day, quiet days included: 9 / 3.
+    expect(users).toMatchObject({ today: 3, perDay: 3, opensPerUser: 2 });
+    expect(users.kinds).toEqual({ ios: 2, android: 3, site: 4, embed: 0, direct: 50 });
+    expect(users.daily.map((d) => d.total)).toEqual([0, 6, 0, 3]);
+    expect(users.countries).toEqual([{ name: 'IL', count: 3 }]);
+    expect(users.referrers).toEqual([{ name: 'direct', count: 3 }, { name: 'link:x', count: 1 }]);
+  });
+
+  it('has no averages before visitor counting starts', () => {
+    expect(summarize(current, [], 10).users).toMatchObject({ perDay: null, opensPerUser: null });
   });
 });

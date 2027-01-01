@@ -24,7 +24,7 @@ function niceMax(n: number): number {
   return 10 * pow;
 }
 
-export default function DailyChart({ daily }: { daily: DailyPoint[] }) {
+export default function DailyChart({ daily, noun }: { daily: DailyPoint[]; noun: string }) {
   const series = ALL_SERIES.filter((p) => p !== 'unknown' || daily.some((d) => d.unknown > 0));
   const max = niceMax(Math.max(0, ...daily.map((d) => d.total)));
   const ticks = [0, max / 2, max];
@@ -71,7 +71,7 @@ export default function DailyChart({ daily }: { daily: DailyPoint[] }) {
             <div
               className="relative flex h-full items-end gap-px"
               role="img"
-              aria-label="Daily launches by platform"
+              aria-label={`Daily ${noun} by platform`}
             >
               {daily.map((d) => {
                 const segs = series.filter((p) => d[p] > 0);
@@ -79,7 +79,7 @@ export default function DailyChart({ daily }: { daily: DailyPoint[] }) {
                   <div
                     key={d.date}
                     className="flex h-full min-w-0 flex-1 flex-col-reverse gap-0.5 hover:opacity-80"
-                    title={`${label(d.date)}: ${d.total} launches\n${series.map((p) => `${LABELS[p]} ${d[p]}`).join('\n')}`}
+                    title={`${label(d.date)}: ${d.total} ${noun}\n${series.map((p) => `${LABELS[p]} ${d[p]}`).join('\n')}`}
                   >
                     {segs.map((p, i) => (
                       <div

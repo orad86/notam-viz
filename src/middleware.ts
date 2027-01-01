@@ -1,7 +1,13 @@
 import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
 import { classifyPlatform, normalizeCity } from '@/lib/analytics/classify';
-import { pageOpenFields, sourceFields, type RequestTraits } from '@/lib/analytics/source';
-import { recordLaunch, recordPageOpen } from '@/lib/analytics/store';
+import {
+  classifyWebSource,
+  pageOpenFields,
+  sourceFields,
+  type RequestTraits,
+} from '@/lib/analytics/source';
+import { recordLaunch } from '@/lib/analytics/store';
+import { PEOPLE, recordVisitor, visitorFields, visitorKind } from '@/lib/analytics/visitors';
 import { ADMIN_COOKIE, adminConfig, verifySession } from '@/lib/admin/session';
 import { getRedis } from '@/lib/server/redis';
 import { log } from '@/lib/server/log';
@@ -13,7 +19,8 @@ import { log } from '@/lib/server/log';
 //    so the route handler never sees them. Counting happens in waitUntil, after
 //    the response has been handed back, and can never fail the request.
 //
-// 2. Count which site linked to the home page. Same rules as above.
+// 2. Count unique visitors per day and which site sent them. Same rules as
+//    above; the IP is used in memory only, see src/lib/analytics/visitors.ts.
 //
 // 3. Gate /admin. The page re-checks the session itself; this is the outer
 //    door, and the 404 when the admin env vars are not set.
@@ -42,7 +49,7 @@ function traitsOf(req: NextRequest): RequestTraits {
     referer: req.headers.get('referer'),
     secFetchSite: req.headers.get('sec-fetch-site'),
     userAgent: req.headers.get('user-agent'),
-    country: req.geo?.country,
+    campaign: req.nextUrl.searchParams.get('utm_source'),
   };
 }
 
@@ -52,11 +59,16 @@ async function count(req: NextRequest): Promise<void> {
     if (!redis) return;
     const t = traitsOf(req);
     const platform = classifyPlatform(t.origin, t.userAgent);
+    const ip = req.ip ?? req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null;
     if (req.nextUrl.pathname === '/') {
-      if (platform !== 'bot') await recordPageOpen(redis, pageOpenFields(t));
+      if (platform !== 'bot') await recordVisitor(redis, ip, t.userAgent, pageOpenFields(t));
       return;
     }
-    await recordLaunch(redis, platform, normalizeCity(req.geo?.city), sourceFields(platform, t));
+    const kind = visitorKind(platform, classifyWebSource(t).source);
+    const extra = sourceFields(platform, t);
+    if (kind && PEOPLE.includes(kind)) extra.push('opens:people');
+    await recordLaunch(redis, platform, normalizeCity(req.geo?.city), extra);
+    if (kind) await recordVisitor(redis, ip, t.userAgent, visitorFields(kind, req.geo?.country));
   } catch (err) {
     const now = Date.now();
     if (now - lastFailureLogAt >= 60_000) {

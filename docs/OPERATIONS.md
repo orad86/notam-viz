@@ -153,7 +153,17 @@ Tuning the limit: edit `LIMIT` and `WINDOW` constants at the top of `src/lib/ser
 
 ## Usage stats and admin dashboard
 
-A hidden, password-protected page at `/admin` shows how the app is used: launches over a 7/30/90-day range with the change against the previous period, launches today, daily launches by platform, a weekday × hour heatmap (Israel time), the platform split, and the top 10 cities. To explain a change it also shows the platforms and cities that moved most against the previous period, the busiest days with their peak hour and top city, what loads the feed on the web, the client family, referring sites, the web address used, and countries. Nothing links to it, it is `noindex`, and it is web-only: it is not part of the iOS or Android bundles.
+A hidden, password-protected page at `/admin` shows who uses the app over a 7/30/90-day range: users today, users per day, opens per user, daily users by platform, what brought them to the website, their countries, and how many other callers use the feed. A collapsed section, *Launches, cities and trends*, holds the launch counts, platform split, biggest changes, busiest days, client families, web addresses, heatmap and top cities. Nothing links to the page, it is `noindex`, and it is web-only: it is not part of the iOS or Android bundles.
+
+**Unique users.** [src/lib/analytics/visitors.ts](../src/lib/analytics/visitors.ts) hashes IP + user agent with a random per-day salt and adds the code to a Redis HyperLogLog; a visitor's first appearance each day bumps the `u:*` totals. The salt (`stats-salt:DATE`) and the HyperLogLog (`stats-visitors:DATE`) expire within 26 hours of last use. Consequences:
+
+- Users are unique within a day only. Do not add days up into a number of people; new versus returning cannot be known.
+- It is an estimate: one person on Wi-Fi and mobile data counts twice, and people behind one address with identical browsers count once.
+- Counting starts with v0.7.14.
+
+**Where they came from.** The referring site, when the browser sends one. Chat apps usually do not, so share tagged links instead: `https://notam-viz.vercel.app/?utm_source=whatsapp` shows up as "Tagged link: whatsapp" (letters, digits, `-` and `_`, up to 30). App installs are only visible in App Store Connect and Play Console.
+
+**Not measured.** What people search for and how long they stay. Both happen on the device and never reach the server; measuring them needs client code.
 
 **What is counted.** Every `GET /api/notams` is one launch: the apps and the website each fetch it once per start. [src/middleware.ts](../src/middleware.ts) classifies the request and increments counters after the response has been handed back (`waitUntil`), so it adds no latency and cannot fail the request.
 
@@ -174,9 +184,9 @@ The apps are told apart by Origin only, never by user agent: in-app browsers (In
 | `embed` | Another website's page fetched it. Its host name is counted under `site:`. |
 | `direct` | No web page involved: a script, a server or someone else's app. |
 
-These headers can be forged, so treat the split as an indication. Opening `/` also counts the referring host (`ref:`); only requests that accept HTML count, which leaves out prefetches and the service worker's precache. These counters start with v0.7.13 and older days have none.
+These headers can be forged, so treat the split as an indication. Opening `/` also counts where the visitor came from (`uref:`); only requests that accept HTML count, which leaves out prefetches and the service worker's precache. These counters start with v0.7.13 and older days have none.
 
-**Reading a spike.** Look at *Busiest days* first. Most of a day in one hour or one city suggests a single caller; then check *What loads the feed*. A launch is a fetch, not a person, and the dashboard cannot count unique users. For individual requests, use `vercel logs --environment production --since 1h --json`; the plan's retention limits how far back it goes.
+**Reading a spike.** Look at *Busiest days* first. Most of a day in one hour or one city suggests a single caller; then check *What loads the feed*. A launch is a fetch, not a person, so compare it with the daily users. For individual requests, use `vercel logs --environment production --since 1h --json`; the plan's retention limits how far back it goes.
 
 **Launches without a platform.** Some stored fields are `h:16` rather than `h:16:web`. Their counts match the same day's city totals, so the dashboard includes them as "Platform not recorded". The cause is unknown.
 
@@ -186,15 +196,17 @@ These headers can be forged, so treat the split as an indication. Opening `/` al
 stats:2026-11-03
   h:14:ios     -> 12     launches in the 14:00 hour from the iOS app
   city:Haifa   -> 31     launches located in Haifa (bots excluded)
-  country:IL   -> 40     launches by country (bots excluded)
   src:direct   -> 9      web launches by source
   client:direct:Chrome -> 9    the same, by client family from a fixed list
   host:example.org     -> 12   web launches by the address of ours that was used
   site:example.com     -> 2    other websites loading the feed
-  ref:example.com      -> 5    home page opens by referring site, or `direct`
+  u:ios                -> 7    unique visitors: ios | android | site | embed | direct
+  ucountry:IL          -> 9    unique people by country
+  uref:example.com     -> 5    unique website visitors by origin: host, link:{tag} or direct
+  opens:people         -> 21   launches by people (apps and our website)
 ```
 
-Up to nine Redis commands per web launch, four for an app launch, two for a bot and two or three for a page open. `site:` and `ref:` names come from the caller, so once a day's hash has 1,000 fields new ones are counted as `other`. No IP address, full user agent, identifier or per-launch record is stored; the city comes from Vercel's IP geolocation and the IP itself is never read. To wipe the history, delete the `stats:*` keys — the snapshot and rate limiter are unaffected.
+A web launch takes up to about fifteen small Redis commands, run after the response. `site:` and `uref:` names come from the caller, so once a day's hash has 1,000 fields new ones are counted as `other`. No IP address, full user agent, identifier or per-launch record is stored; the city comes from Vercel's IP geolocation; the IP is used in memory for the daily visitor code and never written. To wipe the history, delete the `stats*` keys — the snapshot and rate limiter are unaffected.
 
 **Access.** `/admin/login` takes the username and password from the `ADMIN_*` environment variables (see [Environment variables](#environment-variables)) and sets an 8-hour, HttpOnly, Secure, SameSite=Strict cookie scoped to `/admin`, signed with `ADMIN_SESSION_SECRET`. Login attempts are limited to 5 per minute per client and that limiter fails closed. To change the credentials, update the variables in Vercel and redeploy; to force every session out, also rotate `ADMIN_SESSION_SECRET`.
 
