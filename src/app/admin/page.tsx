@@ -4,8 +4,9 @@ import { notFound, redirect } from 'next/navigation';
 import { LogOut } from 'lucide-react';
 import clsx from 'clsx';
 import { ADMIN_COOKIE, adminConfig, verifySession } from '@/lib/admin/session';
-import { summarize, type UsageSummary } from '@/lib/analytics/aggregate';
+import { summarize, type CountRow, type UsageSummary } from '@/lib/analytics/aggregate';
 import { PLATFORMS, PLATFORM_LABELS } from '@/lib/analytics/classify';
+import { isWebSource, WEB_SOURCES, WEB_SOURCE_LABELS } from '@/lib/analytics/source';
 import { readDays } from '@/lib/analytics/store';
 import { addDays, lastNDates, localTime } from '@/lib/analytics/time';
 import { getRedis } from '@/lib/server/redis';
@@ -15,8 +16,10 @@ import Panel from '@/components/admin/Panel';
 import KpiTile from '@/components/admin/KpiTile';
 import DailyChart from '@/components/admin/DailyChart';
 import Heatmap from '@/components/admin/Heatmap';
-import BarList from '@/components/admin/BarList';
-import { PLATFORM_BG } from '@/components/admin/palette';
+import BarList, { type BarRow } from '@/components/admin/BarList';
+import MoverTable from '@/components/admin/MoverTable';
+import PeakTable from '@/components/admin/PeakTable';
+import { PLATFORM_BG, UNKNOWN_BG } from '@/components/admin/palette';
 import { logout } from './actions';
 
 export const dynamic = 'force-dynamic';
@@ -38,6 +41,35 @@ const stampFmt = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
   timeZone: STATS_TZ,
 });
+
+const TOP_ROWS = 8;
+// These counters start with v0.7.13, so older days have none.
+const NEW_COUNTER_EMPTY = 'Nothing recorded in this range. Counting started with v0.7.13.';
+
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+
+function bars(rows: CountRow[], label: (name: string) => string = (n) => n): BarRow[] {
+  return rows.slice(0, TOP_ROWS).map((r) => ({
+    key: r.name,
+    label: label(r.name),
+    count: r.count,
+    barClass: 'bg-ink-2',
+  }));
+}
+
+// Stored as `{source}:{family}`.
+function clientLabel(name: string): string {
+  const [source, ...family] = name.split(':');
+  return isWebSource(source) ? `${family.join(':')} · ${WEB_SOURCE_LABELS[source]}` : name;
+}
+
+function CountPanel({ label, title, rows }: { label: string; title: string; rows: BarRow[] }) {
+  return (
+    <Panel label={label} title={title}>
+      <BarList empty={NEW_COUNTER_EMPTY} max={Math.max(0, ...rows.map((r) => r.count))} rows={rows} />
+    </Panel>
+  );
+}
 
 async function load(range: Range, today: string): Promise<UsageSummary | null> {
   const redis = getRedis();
@@ -151,6 +183,52 @@ export default async function AdminPage({
               )}
             </Panel>
 
+            <div className="grid gap-4 md:grid-cols-2">
+              <Panel label="Why" title={`Biggest changes vs previous ${periodNoun}`}>
+                <MoverTable movers={s.movers} />
+              </Panel>
+              <Panel label="Why" title="Busiest days">
+                {s.peaks.length === 0 ? (
+                  <p className="text-sm text-ink-3">No launches recorded in this range yet.</p>
+                ) : (
+                  <>
+                    <PeakTable peaks={s.peaks} />
+                    <p className="mt-3 text-xs text-ink-3">
+                      A typical day in this range has {s.typicalDay} launches. When one hour or one
+                      city makes up most of a day, it is more likely one busy caller than many new
+                      users.
+                    </p>
+                  </>
+                )}
+              </Panel>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <CountPanel
+                label="Who"
+                title="What loads the feed (web)"
+                rows={WEB_SOURCES.map((w) => ({
+                  key: w,
+                  label: WEB_SOURCE_LABELS[w],
+                  count: s.sources[w],
+                  barClass: 'bg-ink-2',
+                }))}
+              />
+              <CountPanel label="Who" title="Browser or client (web)" rows={bars(s.clients, clientLabel)} />
+              <CountPanel
+                label="From"
+                title="Sites linking to the home page"
+                rows={bars(s.referrers, (n) => (n === 'direct' ? 'No referrer (typed, bookmark, chat app)' : n))}
+              />
+              <CountPanel label="From" title="Other sites loading the feed" rows={bars(s.embedders)} />
+              <CountPanel label="Where" title="Web address used" rows={bars(s.hosts)} />
+              <CountPanel
+                label="Where"
+                title="Countries"
+                rows={bars(s.countries, (n) => regionNames.of(n) ?? n)}
+              />
+            </div>
+
             <Panel label="When" title="Weekday × hour">
               <Heatmap heat={s.heat} max={s.heatMax} />
             </Panel>
@@ -160,16 +238,34 @@ export default async function AdminPage({
                 <BarList
                   empty="No launches recorded in this range yet."
                   total={s.total}
-                  max={Math.max(...PLATFORMS.map((p) => s.platforms[p]))}
-                  rows={PLATFORMS.map((p) => ({
-                    key: p,
-                    label: PLATFORM_LABELS[p],
-                    count: s.platforms[p],
-                    barClass: PLATFORM_BG[p],
-                    divider: p === 'bot',
-                    noPct: p === 'bot',
-                    note: p === 'bot' ? 'not counted as launches' : undefined,
-                  }))}
+                  max={Math.max(s.unknownPlatform, ...PLATFORMS.map((p) => s.platforms[p]))}
+                  rows={[
+                    ...PLATFORMS.filter((p) => p !== 'bot').map((p) => ({
+                      key: p,
+                      label: PLATFORM_LABELS[p],
+                      count: s.platforms[p],
+                      barClass: PLATFORM_BG[p],
+                    })),
+                    ...(s.unknownPlatform > 0
+                      ? [
+                          {
+                            key: 'unknown',
+                            label: 'Platform not recorded',
+                            count: s.unknownPlatform,
+                            barClass: UNKNOWN_BG,
+                          },
+                        ]
+                      : []),
+                    {
+                      key: 'bot',
+                      label: PLATFORM_LABELS.bot,
+                      count: s.platforms.bot,
+                      barClass: PLATFORM_BG.bot,
+                      divider: true,
+                      noPct: true,
+                      note: 'not counted as launches',
+                    },
+                  ]}
                 />
               </Panel>
 
@@ -201,8 +297,9 @@ export default async function AdminPage({
             </div>
 
             <p className="pt-2 text-2xs text-ink-3">
-              Anonymous counts of app launches (one per NOTAM fetch). No IPs or identifiers are stored.
-              Location is the city from IP geolocation.
+              Anonymous counts of app launches (one per NOTAM fetch), so they are not a number of people.
+              No IPs or identifiers are stored. Location comes from IP geolocation. Callers can fake the
+              headers behind “what loads the feed”.
             </p>
           </>
         )}

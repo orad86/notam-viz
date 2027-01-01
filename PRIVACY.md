@@ -1,7 +1,7 @@
 # NOTAM Visualizer — Privacy Notice
 
-**Effective Date**: 2026-11-03
-**Version**: 1.2
+**Effective Date**: 2027-01-01
+**Version**: 1.3
 
 NOTAM Visualizer is a public, read-only viewer, available as a website and as native apps for iOS and Android. It does not offer accounts and does not collect profile information. This notice describes the limited operational data the Service handles, and applies equally to the website and to both apps.
 
@@ -43,12 +43,14 @@ Exports to PDF, GPX, and KML are generated on your device from data already on s
 
 ### 2.6. Anonymous usage counts
 
-To understand when and on which platform the Service is used, the server counts each time the NOTAM feed is loaded (once per app or website start). Each load adds one to a set of totals:
+To understand when, where and how the Service is used, the server counts each time the NOTAM feed is loaded (once per app or website start) and each time the website's home page is opened. Each load adds one to a set of totals:
 
 - the hour (Israel time) and the platform: iOS app, Android app, website, or automated client;
-- the city, as estimated by the hosting platform from the request's IP address.
+- the city and country, as estimated by the hosting platform from the request's IP address;
+- for web requests, whether the feed was loaded by our website, by another website or by a direct call, which of our web addresses was used, and the general type of browser or client (for example "Chrome"), chosen from a fixed list;
+- the host name of the website that linked to our home page or loaded the feed (for example `example.com`), never the full address.
 
-Only these running totals are stored, in Upstash Redis, and they are deleted after 400 days. Your IP address, user agent, device identifiers and the time of any individual visit are not stored, and the totals cannot be linked back to you or to a device. Nothing is collected on your device and no cookie is set for this.
+Only these running totals are stored, in Upstash Redis, and they are deleted after 400 days. Your IP address, full user agent, device identifiers and the time of any individual visit are not stored, and the totals cannot be linked back to you or to a device. Nothing is collected on your device and no cookie is set for this.
 
 ## 3. Data we publish
 

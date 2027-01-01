@@ -153,7 +153,7 @@ Tuning the limit: edit `LIMIT` and `WINDOW` constants at the top of `src/lib/ser
 
 ## Usage stats and admin dashboard
 
-A hidden, password-protected page at `/admin` shows how the app is used: launches over a 7/30/90-day range with the change against the previous period, launches today, daily launches by platform, a weekday × hour heatmap (Israel time), the platform split, and the top 10 cities. Nothing links to it, it is `noindex`, and it is web-only: it is not part of the iOS or Android bundles.
+A hidden, password-protected page at `/admin` shows how the app is used: launches over a 7/30/90-day range with the change against the previous period, launches today, daily launches by platform, a weekday × hour heatmap (Israel time), the platform split, and the top 10 cities. To explain a change it also shows the platforms and cities that moved most against the previous period, the busiest days with their peak hour and top city, what loads the feed on the web, the client family, referring sites, the web address used, and countries. Nothing links to it, it is `noindex`, and it is web-only: it is not part of the iOS or Android bundles.
 
 **What is counted.** Every `GET /api/notams` is one launch: the apps and the website each fetch it once per start. [src/middleware.ts](../src/middleware.ts) classifies the request and increments counters after the response has been handed back (`waitUntil`), so it adds no latency and cannot fail the request.
 
@@ -166,15 +166,35 @@ A hidden, password-protected page at `/admin` shows how the app is used: launche
 
 The apps are told apart by Origin only, never by user agent: in-app browsers (Instagram, Gmail) share the WebView user-agent traits and would otherwise be counted as the apps.
 
+**What loads the feed.** A `web` launch is not always a visitor. [src/lib/analytics/source.ts](../src/lib/analytics/source.ts) splits them using request headers only, so neither the website nor the apps had to change:
+
+| Source | Rule |
+|---|---|
+| `site` | Our own page fetched it (own `Origin`, `Sec-Fetch-Site: same-origin`, or own `Referer`). |
+| `embed` | Another website's page fetched it. Its host name is counted under `site:`. |
+| `direct` | No web page involved: a script, a server or someone else's app. |
+
+These headers can be forged, so treat the split as an indication. Opening `/` also counts the referring host (`ref:`); only requests that accept HTML count, which leaves out prefetches and the service worker's precache. These counters start with v0.7.13 and older days have none.
+
+**Reading a spike.** Look at *Busiest days* first. Most of a day in one hour or one city suggests a single caller; then check *What loads the feed*. A launch is a fetch, not a person, and the dashboard cannot count unique users. For individual requests, use `vercel logs --environment production --since 1h --json`; the plan's retention limits how far back it goes.
+
+**Launches without a platform.** Some stored fields are `h:16` rather than `h:16:web`. Their counts match the same day's city totals, so the dashboard includes them as "Platform not recorded". The cause is unknown.
+
 **Storage.** One Redis hash per Israel-local day, expiring after 400 days:
 
 ```
 stats:2026-11-03
   h:14:ios     -> 12     launches in the 14:00 hour from the iOS app
   city:Haifa   -> 31     launches located in Haifa (bots excluded)
+  country:IL   -> 40     launches by country (bots excluded)
+  src:direct   -> 9      web launches by source
+  client:direct:Chrome -> 9    the same, by client family from a fixed list
+  host:example.org     -> 12   web launches by the address of ours that was used
+  site:example.com     -> 2    other websites loading the feed
+  ref:example.com      -> 5    home page opens by referring site, or `direct`
 ```
 
-Three Redis commands per launch (two for bots). No IP address, user agent, identifier or per-launch record is stored; the city comes from Vercel's IP geolocation and the IP itself is never read. To wipe the history, delete the `stats:*` keys — the snapshot and rate limiter are unaffected.
+Up to nine Redis commands per web launch, four for an app launch, two for a bot and two or three for a page open. `site:` and `ref:` names come from the caller, so once a day's hash has 1,000 fields new ones are counted as `other`. No IP address, full user agent, identifier or per-launch record is stored; the city comes from Vercel's IP geolocation and the IP itself is never read. To wipe the history, delete the `stats:*` keys — the snapshot and rate limiter are unaffected.
 
 **Access.** `/admin/login` takes the username and password from the `ADMIN_*` environment variables (see [Environment variables](#environment-variables)) and sets an 8-hour, HttpOnly, Secure, SameSite=Strict cookie scoped to `/admin`, signed with `ADMIN_SESSION_SECRET`. Login attempts are limited to 5 per minute per client and that limiter fails closed. To change the credentials, update the variables in Vercel and redeploy; to force every session out, also rotate `ADMIN_SESSION_SECRET`.
 

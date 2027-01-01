@@ -1,5 +1,7 @@
+import type { Redis } from '@upstash/redis';
 import { describe, it, expect } from 'vitest';
-import { launchFields } from '@/lib/analytics/store';
+import { STATS_MAX_FIELDS } from '@/lib/server/config';
+import { launchFields, recordLaunch, recordPageOpen } from '@/lib/analytics/store';
 import { addDays, lastNDates, localTime, weekdayOf } from '@/lib/analytics/time';
 
 describe('localTime (Israel)', () => {
@@ -52,5 +54,33 @@ describe('launchFields', () => {
 
   it('does not attribute bots to a city', () => {
     expect(launchFields('bot', 'Ashburn', at).fields).toEqual(['h:14:bot']);
+  });
+});
+
+describe('recording', () => {
+  const at = new Date('2026-11-03T12:30:00Z');
+
+  function fakeRedis(size: number) {
+    const written: string[] = [];
+    const p = {
+      hincrby: (_key: string, field: string) => written.push(field),
+      expire: () => undefined,
+      exec: async () => [],
+    };
+    return { written, redis: { pipeline: () => p, hlen: async () => size } as unknown as Redis };
+  }
+
+  it('writes the launch and its source fields', async () => {
+    const { redis, written } = fakeRedis(10);
+    await recordLaunch(redis, 'web', 'Haifa', ['src:embed', 'site:a.example'], at);
+    expect(written).toEqual(['h:14:web', 'city:Haifa', 'src:embed', 'site:a.example']);
+  });
+
+  it('stops adding caller-supplied names once the day is full', async () => {
+    const { redis, written } = fakeRedis(STATS_MAX_FIELDS);
+    await recordLaunch(redis, 'web', 'Haifa', ['src:embed', 'site:a.example'], at);
+    await recordPageOpen(redis, ['ref:b.example'], at);
+    await recordPageOpen(redis, ['ref:direct'], at);
+    expect(written).toEqual(['h:14:web', 'city:Haifa', 'src:embed', 'site:other', 'ref:other', 'ref:direct']);
   });
 });
